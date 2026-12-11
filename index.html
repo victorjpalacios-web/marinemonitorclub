@@ -854,6 +854,20 @@
         </div>
       </div>
 
+      <div class="card" id="cardWaterTemp">
+        <div class="card-header">
+          <svg class="card-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4a2 2 0 0 0-4 0v10.5a4 4 0 1 0 4 0z"/></svg>
+          <span class="card-label">Temperatura del agua</span>
+        </div>
+        <div class="card-body">
+          <span id="waterTemp" class="card-value">—</span>
+          <span class="card-unit">°C</span>
+        </div>
+        <div class="card-meta">
+          <span id="waterTempNote" class="meta-item">Superficie del mar</span>
+        </div>
+      </div>
+
       <div class="card" id="cardRain">
         <div class="card-header">
           <svg class="card-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25"/><path d="M8 19v2M8 13v2M16 19v2M16 13v2M12 21v2M12 15v2"/></svg>
@@ -1041,6 +1055,7 @@
         waveNoGo: 1.0,
         offshoreCaution: 10,    // viento de tierra a mar: ≈5 kn
         offshoreNoGo: 18,       // ≈10 kn offshore: peligroso para paddlers
+        waterCaution: 16, waterNoGo: 12,  // agua <16 °C: neopreno grueso; <12 °C: no apto
         info: 'Ideal: viento <18 km/h (≈10 kn), oleaje <0,5 m, visibilidad >5 km · Offshore: precaución >10 km/h, no apto >18 km/h · Precaución: viento 18–28 km/h u oleaje 0,5–1 m · No apto: viento >28 km/h (≈15 kn) u oleaje >1 m'
       },
       windsurf: {
@@ -1053,6 +1068,7 @@
         waveNoGo: 3.0,
         offshoreCaution: 22,    // offshore con viento de planeo: precaución
         offshoreNoGo: 40,       // offshore fuerte: no apto
+        waterCaution: 14, waterNoGo: 10,
         info: 'Ideal: viento 22–46 km/h (12–25 kn), oleaje <2 m, visibilidad >8 km · Offshore: precaución >22 km/h, no apto >40 km/h · Precaución: viento <22 o >46 km/h u oleaje 2–3 m · No apto: viento >65 km/h (≈35 kn) u oleaje >3 m'
       },
       kitesurf: {
@@ -1063,6 +1079,7 @@
         visibilityThreshold: 8,
         waveMax: 2.0,
         waveNoGo: 2.5,
+        waterCaution: 14, waterNoGo: 10,
         info: 'Ideal: viento 20–46 km/h (11–25 kn), oleaje <2 m, visibilidad >8 km · Precaución: viento <20 o >46 km/h u oleaje 2–2,5 m · No apto: viento >65 km/h (≈35 kn) u oleaje >2,5 m'
       },
       buceo: {
@@ -1072,6 +1089,7 @@
         visibilityThreshold: 10,
         waveMax: 0.8,
         waveNoGo: 1.5,
+        waterCaution: 15, waterNoGo: 10,
         info: 'Ideal: viento <18 km/h (≈10 kn), oleaje <0,8 m · Precaución: viento 18–35 km/h u oleaje 0,8–1,5 m · No apto: viento >35 km/h u oleaje >1,5 m'
       },
       snorkel: {
@@ -1081,6 +1099,7 @@
         visibilityThreshold: 8,
         waveMax: 0.3,
         waveNoGo: 0.6,
+        waterCaution: 20, waterNoGo: 16,
         info: 'Ideal: viento <11 km/h (≈6 kn), oleaje <0,3 m · Precaución: viento 11–20 km/h u oleaje 0,3–0,6 m · No apto: viento >20 km/h u oleaje >0,6 m'
       },
       hydrofoil: {
@@ -1091,6 +1110,7 @@
         visibilityThreshold: 8,
         waveMax: 0.5,           // el foil necesita agua plana
         waveNoGo: 1.0,
+        waterCaution: 14, waterNoGo: 10,
         info: 'Ideal: viento 22–46 km/h (12–25 kn), oleaje <0,5 m (agua plana), visibilidad >8 km · Precaución: viento <22 o >46 km/h u oleaje 0,5–1 m · No apto: viento >60 km/h (≈32 kn) u oleaje >1 m'
       }
     };
@@ -1390,7 +1410,7 @@
       return 'lateral';
     }
 
-    function getStatus(wind, visibility, waveHeight, rainProb, windDir) {
+    function getStatus(wind, visibility, waveHeight, rainProb, windDir, waterTemp) {
       const activity = ACTIVITIES[currentActivity];
       const reasons = [];
       let level = 'go';
@@ -1443,6 +1463,17 @@
         reasons.push(`Oleaje ${waveHeight.toFixed(1)} m por encima del ideal (${activity.waveMax} m)`);
       }
 
+      // Temperatura del agua (dato opcional: si falta, no altera el semáforo)
+      if (waterTemp !== null && waterTemp !== undefined && activity.waterNoGo !== undefined) {
+        if (waterTemp < activity.waterNoGo) {
+          worsen('no-go');
+          reasons.push(`Agua ${waterTemp.toFixed(1)} °C por debajo del mínimo seguro (${activity.waterNoGo} °C)`);
+        } else if (waterTemp < activity.waterCaution) {
+          worsen('caution');
+          reasons.push(`Agua ${waterTemp.toFixed(1)} °C fría: precaución por debajo de ${activity.waterCaution} °C`);
+        }
+      }
+
       // Lluvia
       if (rainProb > 60) {
         worsen('caution');
@@ -1489,6 +1520,12 @@
         `&timezone=${CONFIG.timezone}`;
     }
 
+    function buildSeaTempUrl(loc) {
+      return `https://marine-api.open-meteo.com/v1/marine?latitude=${loc.lat}&longitude=${loc.lon}` +
+        `&current=sea_surface_temperature` +
+        `&timezone=${CONFIG.timezone}`;
+    }
+
     // === Data Fetching ===
     async function fetchAllData() {
       if (!currentLocation) return null;
@@ -1496,9 +1533,10 @@
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       });
-      const [fRes, mRes] = await Promise.allSettled([
+      const [fRes, mRes, tRes] = await Promise.allSettled([
         getJson(buildForecastUrl(currentLocation)),
         getJson(buildMarineUrl(currentLocation)),
+        getJson(buildSeaTempUrl(currentLocation)),
       ]);
       // La previsión de viento es imprescindible; si falla, no hay evaluación
       if (fRes.status !== 'fulfilled') {
@@ -1514,7 +1552,10 @@
         marineError = (mRes.reason && mRes.reason.message) || 'error';
         console.warn('Oleaje no disponible:', mRes.reason);
       }
-      return { forecast: fRes.value, marine, marineError, fetchedAt: new Date() };
+      // La temperatura del agua también es opcional
+      const seaTemp = tRes.status === 'fulfilled' ? (tRes.value?.current?.sea_surface_temperature ?? null) : null;
+      if (tRes.status !== 'fulfilled') console.warn('Temperatura del agua no disponible:', tRes.reason);
+      return { forecast: fRes.value, marine, marineError, seaTemp, fetchedAt: new Date() };
     }
 
     // === Rendering ===
@@ -1528,8 +1569,10 @@
       const visibility = (f.current?.visibility ?? 10000) / 1000;
       const waveHeight = m?.current?.wave_height ?? null;
       const wavePeriod = m?.current?.wave_period ?? null;
+      const seaTemp = data.seaTemp;
+      document.getElementById('waterTemp').textContent = seaTemp === null || seaTemp === undefined ? '—' : seaTemp.toFixed(1);
 
-      const status = getStatus(wind, visibility, waveHeight, rainProb, windDir);
+      const status = getStatus(wind, visibility, waveHeight, rainProb, windDir, seaTemp);
       const statusInfo = getStatusInfo(status.level);
 
       const banner = document.getElementById('statusBanner');
@@ -1554,6 +1597,7 @@
       const activity = ACTIVITIES[currentActivity];
       technicalReasons.push(`Viento ${wind.toFixed(1)} km/h (ideal ≤${activity.windCaution}, máx ${activity.windThreshold})`);
       technicalReasons.push(`Visibilidad ${visibility.toFixed(1)} km (mín ${activity.visibilityThreshold})`);
+      technicalReasons.push(seaTemp === null || seaTemp === undefined ? 'Agua: sin datos' : `Agua ${seaTemp.toFixed(1)} °C (precaución <${activity.waterCaution} °C, no apto <${activity.waterNoGo} °C)`);
       technicalReasons.push(waveHeight === null ? 'Oleaje: sin datos' : `Oleaje ${waveHeight.toFixed(1)} m (ideal ≤${activity.waveMax}, máx ${activity.waveNoGo})`);
       
       document.getElementById('statusReasons').textContent = 
