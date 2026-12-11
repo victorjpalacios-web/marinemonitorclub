@@ -15,6 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <style>
     /* ============================================
        MARINE MONITOR — Dashboard Marítimo Multi-Deporte
@@ -417,6 +418,14 @@
 
     /* ===== LANDING ===== */
     .app { display: none; }
+    .admin-view { display: none; min-height: 100vh; background: #f4f6f8; color: #0b1f3a; padding: 2rem 1.25rem; font-family: 'Manrope', system-ui, sans-serif; }
+    body.view-admin .admin-view { display: block; }
+    body.view-admin .landing, body.view-admin .app { display: none; }
+    .admin-wrap { max-width: 900px; margin: 0 auto; }
+    .admin-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .admin-row { background: #fff; border-radius: 12px; padding: 1rem; margin: .75rem 0; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: center; }
+    .admin-row small { color: #5a7180; }
+    .admin-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
     body.view-app .app { display: block; }
     body.view-app .landing { display: none; }
     .lp-back { display: inline-block; margin-bottom: 1rem; font-size: 0.85rem; color: var(--color-primary); text-decoration: none; font-weight: 600; }
@@ -670,12 +679,18 @@
         <label><span data-i18n="form_surname">Apellidos</span><input name="apellidos" type="text" autocomplete="family-name" required /></label>
         <label><span data-i18n="form_phone">Móvil</span><input name="movil" type="tel" autocomplete="tel" required /></label>
         <label><span data-i18n="form_email">Email</span><input name="email" type="email" autocomplete="email" required /></label>
+        <label><span>Contraseña (mín. 8 caracteres)</span><input name="password" type="password" autocomplete="new-password" minlength="8" required /></label>
         <label class="full check"><input name="privacidad" type="checkbox" required /><span data-i18n="form_privacy">He leído y acepto la política de privacidad.</span></label>
         <div class="full">
-          <button class="lp-btn accent" id="betaSubmit" type="submit" disabled data-i18n="form_submit">Solicitar acceso beta</button>
-          <p class="lp-msg" id="betaMsg" role="status" data-i18n="form_pending">El envío de solicitudes todavía no está configurado.</p>
+          <button class="lp-btn accent" id="betaSubmit" type="submit" data-i18n="form_submit">Solicitar acceso beta</button>
+          <p class="lp-msg" id="betaMsg" role="status"></p>
           <p class="lp-pending" data-i18n="form_info">El acceso requiere aprobación; no es inmediato.</p>
         </div>
+      </form>
+      <form id="loginForm" class="lp-form" novalidate>
+        <label><span>Email</span><input name="email" type="email" autocomplete="email" required /></label>
+        <label><span>Contraseña</span><input name="password" type="password" autocomplete="current-password" required /></label>
+        <div class="full"><button class="lp-btn accent" type="submit">Entrar</button></div>
       </form>
       <p class="lp-msg" id="loginMsg" role="status"></p>
     </div>
@@ -705,6 +720,17 @@
     <p class="warn" data-i18n="footer_warning">Las previsiones y recomendaciones son orientativas y no garantizan condiciones seguras. Comprueba siempre el estado real del mar y las alertas oficiales.</p>
   </footer>
 </div>
+  <section class="admin-view" id="adminView" aria-labelledby="adminTitle">
+    <div class="admin-wrap">
+      <header class="admin-head">
+        <h1 id="adminTitle">Solicitudes de acceso</h1>
+        <button class="lp-btn ghost" id="adminLogout" type="button">Cerrar sesión</button>
+      </header>
+      <p class="lp-msg" id="adminMsg" role="status"></p>
+      <div id="adminList"></div>
+      <p><a href="#">← Volver al inicio</a></p>
+    </div>
+  </section>
   <div class="app">
 
     <!-- Header -->
@@ -1011,7 +1037,7 @@
       ],
       alicante: [
         { id: 'denia', name: 'Dénia', lat: 38.8536, lon: 0.0942, region: 'Dénia', seaFacing: 100, webcam: 'https://www.comunitatvalenciana.com/es/alacant-alicante/denia/webcams/denia-puerto' },
-        { id: 'xabia', name: 'Xàbia (Arenal)', lat: 38.7732, lon: 0.1908, region: 'Xàbia', seaFacing: 100 },
+        { id: 'xabia', name: 'Xàbia (Arenal)', lat: 38.7732, lon: 0.1908, region: 'Xàbia', seaFacing: 100, webcam: 'https://www.comunitatvalenciana.com/es/alacant-alicante/xabia-javea/webcams/xabia-port' },
         { id: 'lacaleta', name: 'La Caleta', lat: 38.7606, lon: 0.2085, region: 'Xàbia', seaFacing: 60 },
         { id: 'portitxol', name: 'El Portitxol', lat: 38.7545, lon: 0.2241, region: 'Xàbia', seaFacing: 130 },
         { id: 'capnegre', name: 'Cap Negre', lat: 38.7453, lon: 0.2319, region: 'Xàbia', seaFacing: 90 },
@@ -1983,25 +2009,147 @@
       try { localStorage.setItem('mm.lang', lpLang); } catch (e) {}
     }
 
-    function routeView() {
-      const isApp = location.hash === '#app';
-      document.body.classList.toggle('view-app', isApp);
-      document.body.classList.toggle('view-landing', !isApp);
-      if (isApp) window.dispatchEvent(new Event('resize')); // Chart.js recalcula tamaño al mostrarse
+    // === Acceso (Supabase) ===
+    const SUPABASE_URL = 'https://lbecarjhflabsklyhyfa.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_Rz07pChK4Tkli4diu8ya4g_F1-DrXgk';
+    const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+    async function getProfile() {
+      if (!sb) return null;
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return null;
+      const { data, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+      return error ? null : data;
     }
+
+    function setView(name) {
+      document.body.classList.toggle('view-app', name === 'app');
+      document.body.classList.toggle('view-admin', name === 'admin');
+      document.body.classList.toggle('view-landing', name === 'landing');
+      if (name === 'app') window.dispatchEvent(new Event('resize')); // Chart.js recalcula tamaño al mostrarse
+    }
+
+    function landingMsg(text) {
+      document.getElementById('loginMsg').textContent = text;
+    }
+
+    function backToLanding(text) {
+      history.replaceState(null, '', location.pathname);
+      landingMsg(text);
+      setView('landing');
+    }
+
+    async function routeView() {
+      const hash = location.hash;
+      if (hash !== '#app' && hash !== '#admin') { setView('landing'); return; }
+      const profile = await getProfile();
+      if (!profile) return backToLanding('Inicia sesión para acceder.');
+      if (profile.status !== 'approved') return backToLanding('Tu solicitud está pendiente de aprobación.');
+      if (hash === '#admin') {
+        if (profile.role !== 'admin') return backToLanding('Esta sección es solo para administradores.');
+        setView('admin');
+        loadAdminList();
+        return;
+      }
+      setView('app');
+    }
+
+    function actionButton(label, fn) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lp-btn ghost';
+      b.textContent = label;
+      b.addEventListener('click', fn);
+      return b;
+    }
+
+    async function loadAdminList() {
+      const list = document.getElementById('adminList');
+      const msg = document.getElementById('adminMsg');
+      list.textContent = '';
+      msg.textContent = 'Cargando…';
+      const { data, error } = await sb.from('profiles')
+        .select('id,email,nombre,apellidos,movil,status,created_at')
+        .order('created_at', { ascending: false });
+      if (error) { msg.textContent = 'Error: ' + error.message; return; }
+      msg.textContent = data.length ? '' : 'No hay solicitudes todavía.';
+      data.forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'admin-row';
+        const info = document.createElement('div');
+        const name = document.createElement('strong');
+        name.textContent = [p.nombre, p.apellidos].filter(Boolean).join(' ') || '(sin nombre)';
+        const sub = document.createElement('small');
+        sub.textContent = `${p.email} · ${p.movil || 'sin móvil'} · ${p.status}`;
+        info.append(name, document.createElement('br'), sub);
+        const actions = document.createElement('div');
+        actions.className = 'admin-actions';
+        if (p.status !== 'approved') actions.append(actionButton('Aprobar', () => setStatus(p.id, 'approved')));
+        if (p.status !== 'rejected') actions.append(actionButton('Rechazar', () => setStatus(p.id, 'rejected')));
+        row.append(info, actions);
+        list.append(row);
+      });
+    }
+
+    async function setStatus(id, status) {
+      const { error } = await sb.from('profiles').update({
+        status,
+        approved_at: status === 'approved' ? new Date().toISOString() : null,
+      }).eq('id', id);
+      if (error) document.getElementById('adminMsg').textContent = 'Error: ' + error.message;
+      loadAdminList();
+    }
+
+    document.getElementById('adminLogout').addEventListener('click', async () => {
+      if (sb) await sb.auth.signOut();
+      location.hash = '';
+      routeView();
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!sb) return landingMsg('Servicio no disponible ahora mismo.');
+      const d = new FormData(e.target);
+      const { error } = await sb.auth.signInWithPassword({ email: d.get('email'), password: d.get('password') });
+      if (error) return landingMsg('Email o contraseña no válidos.');
+      landingMsg('');
+      location.hash = '#app';
+      routeView();
+    });
 
     document.querySelectorAll('[data-lang]').forEach((b) => {
       b.addEventListener('click', () => applyLang(b.dataset.lang));
     });
 
     document.getElementById('lpLoginBtn').addEventListener('click', () => {
-      document.getElementById('loginMsg').textContent = LP_I18N[lpLang].login_pending;
+      document.querySelector('#loginForm input[name=email]').focus();
+      document.getElementById('loginForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
-    document.getElementById('betaForm').addEventListener('submit', (e) => {
+    document.getElementById('betaForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      // Sin backend configurado no se envía nada ni se muestra confirmación
-      document.getElementById('betaMsg').textContent = LP_I18N[lpLang].form_pending;
+      const f = e.target;
+      const msg = document.getElementById('betaMsg');
+      if (!sb) { msg.textContent = 'Servicio no disponible ahora mismo.'; return; }
+      if (!f.checkValidity()) { f.reportValidity(); return; }
+      const d = new FormData(f);
+      msg.textContent = 'Enviando…';
+      const { error } = await sb.auth.signUp({
+        email: d.get('email'),
+        password: d.get('password'),
+        options: {
+          data: {
+            nombre: d.get('nombre'),
+            apellidos: d.get('apellidos'),
+            movil: d.get('movil'),
+            privacidad: d.get('privacidad') === 'on' ? 'true' : 'false',
+          },
+        },
+      });
+      msg.textContent = error
+        ? 'No se pudo enviar la solicitud: ' + error.message
+        : 'Solicitud enviada. Un administrador revisará tu acceso y te avisaremos.';
+      if (!error) f.reset();
     });
 
     window.addEventListener('hashchange', routeView);
